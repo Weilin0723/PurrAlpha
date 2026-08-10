@@ -1,0 +1,151 @@
+# PurrAlpha — autonomous backtesting harness configuration
+# Extends PurrCode's "Models propose -> PawGate authorizes -> Claw executes"
+# architecture to a Python backtest, driven by free Yahoo Finance OHLCV data.
+
+data:
+  source: yahoo
+  # Universe: a broad set of liquid large/mid-cap names so the cross-sectional
+  # signals (relative strength, momentum) have enough breadth. A 15-name
+  # universe is too thin for selection strategies to demonstrate edge.
+  symbols:
+    - AAPL
+    - MSFT
+    - NVDA
+    - AMZN
+    - META
+    - GOOGL
+    - TSLA
+    - JPM
+    - V
+    - COST
+    - AMD
+    - NFLX
+    - ORCL
+    - CRM
+    - ABNB
+    - MA
+    - WMT
+    - UNH
+    - XOM
+    - CVX
+    - JNJ
+    - PG
+    - HD
+    - KO
+    - PEP
+    - MRK
+    - AVGO
+    - ADBE
+    - QCOM
+    - INTC
+    - CSCO
+    - DIS
+    - BA
+    - CAT
+    - GE
+    - MCD
+    - NKE
+    - SBUX
+    - TMO
+    - LLY
+    - ABT
+  benchmark_symbol: SPY
+  # Benchmarks that must NOT be traded by the agent (only used for
+  # comparison); keep SPY/QQQ/indexes out of the investable universe.
+  no_trade_symbols:
+    - SPY
+    - QQQ
+    - ^GSPC
+    - ^IXIC
+  # Full backtest window. The harness reserves an untouched final lockbox for
+  # the last 2 years of this window — agents/parameters must never see it.
+  start_date: "2018-01-01"
+  end_date: "2026-08-01"
+
+costs:
+  # Flat commission per fill (both legs), as specified.
+  commission_per_trade_usd: 9.95
+  # Slippage: percentage of price paid as adverse slippage per unit volume
+  # participation (price-impact proxy). Scaled by volume_participation_ratio.
+  slippage_bps_per_share_participation: 1.0
+  # Strategy may not assume it traded more than this fraction of bar volume.
+  max_volume_participation: 0.02
+
+portfolio:
+  initial_cash: 100000
+  max_positions: 10
+  max_weight_per_position: 0.12
+  max_total_exposure: 0.95
+  cash_reserve_min: 0.05
+  # Medium-horizon risk: cap single-position loss before hard exit.
+  stop_loss_pct: 0.10
+  take_profit_pct: 0.30
+
+agents:
+  trend:
+    sma_fast: 20
+    sma_slow: 50
+    weight: 0.25
+  momentum:
+    lookback_days: 63
+    weight: 0.20
+  breakout:
+    lookback_days: 55
+    entry_atr_mult: 1.0
+    weight: 0.15
+  relative_strength:
+    lookback_days: 120
+    universe_size: 10
+    weight: 0.15
+  regime:
+    sma_short: 50
+    sma_long: 200
+    weight: 0.15
+  volatility:
+    lookback_days: 20
+    low_vol_percentile: 0.40
+    high_vol_percentile: 0.80
+    weight: 0.10
+  mean_reversion:
+    lookback_days: 10
+    zscore_enter: -1.5
+    weight: 0.00   # disabled by default; ablations can enable it
+
+portfolio_agent:
+  buy_confidence_threshold: 0.55
+  add_confidence_threshold: 0.62
+  reduce_confidence_threshold: 0.45
+  exit_confidence_threshold: 0.35
+  # Stop-loss uses a 1h-simulated ATR band so we only act on the confirmed
+  # intraday break (avoids the daily-bar "which hit first" ambiguity).
+  stop_atr_mult: 2.0
+  # Decision cadence: how often the agents re-evaluate. monthly = ~20x lower
+  # turnover than daily, which is what the benchmark evidence demands.
+  decision_cadence: monthly
+
+position_manager:
+  # Candidate actions from the spec: HOLD / ADD / REDUCE / EXIT, re-evaluated
+  # at each decision bar for every open position.
+  add_if_momentum_and_trend_strong: true
+  reduce_on_volatility_shock: true
+  exit_on_trend_invalidation: true
+  exit_on_regime_change: true
+  # Patient exits: only a hard trend break / stop-loss ends a position.
+  # Volatility becomes a SIZING input, not an exit trigger (kills churn).
+  vol_shock_percentile: 0.99
+
+evaluation:
+  # Walk-forward: each calibration window produces an OOS year stitched into a
+  # true out-of-sample equity curve. These must stay inside the development
+  # window (before the final lockbox).
+  walk_forward_calibration_years: 3
+  walk_forward_oos_years: 1
+  # Years withheld from ALL development and only opened by run_final_evaluation.
+  lockbox_years: 2
+  # Benchmark list compared against the full system.
+  benchmarks:
+    - buy_and_hold_spy
+    - equal_weight_universe
+    - momentum_12_1
+    - sma_trend_following
+    - random_entry_controlled

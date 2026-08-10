@@ -1,0 +1,10 @@
+# Runtime
+python>=3.10
+
+# Free OHLCV data (Yahoo Finance via yfinance)
+yfinance>=0.2.40
+pandas>=2.0
+numpy>=1.24
+
+# Progress + config
+pyyaml>=6.0
